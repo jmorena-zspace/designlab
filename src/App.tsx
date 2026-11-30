@@ -8,6 +8,7 @@ import StudioRigExperiment from '@/experiments/studio-rig/studio-rig'
 import ThreeDProjectionMobileExperiment from '@/experiments/3d-projection-mobile/3d-projection-mobile'
 import ComponentCanvasExperiment from '@/experiments/component-canvas/component-canvas'
 import GlobalSearchExperiment from '@/experiments/global-search/global-search'
+import CardSliderExperiment from '@/experiments/card-slider/card-slider'
 
 // Simple navigation without a router library: the part of the URL after "#"
 // decides which screen shows. "#/device-info" opens the Device info experiment;
@@ -22,6 +23,7 @@ const experiments = [
   { path: '/studio-rig', title: 'Studio rig', page: StudioRigExperiment },
   { path: '/component-canvas', title: 'Component canvas', page: ComponentCanvasExperiment },
   { path: '/global-search', title: 'Global search', page: GlobalSearchExperiment },
+  { path: '/card-slider', title: 'Card slider', page: CardSliderExperiment },
 ]
 
 export default function App() {
