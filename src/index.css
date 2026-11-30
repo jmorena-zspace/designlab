@@ -1,3 +1,9 @@
+/* ui-sdk adds a little behaviour CSS (e.g. keeping closed parts hidden) in a layer
+   called "ui-sdk". Declaring it first makes it the weakest layer, so our styles
+   always win over it. Its optional look (web.css) is NOT imported: it restyles
+   shadcn parts and plain a/code/kbd/hr elements. */
+@layer ui-sdk;
+
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";

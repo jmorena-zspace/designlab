@@ -1,0 +1,21 @@
+/* StageCarousel colours.
+   Imported by stage-carousel.tsx, so it only loads with this experiment.
+
+   Each variable points at one of the project's shadcn theme tokens (defined in
+   src/index.css), so light AND dark mode come for free: when <html> gets the
+   .dark class, the tokens change and these follow. No separate dark block needed.
+
+   TWEAK: point any of these at a different token, or a plain colour
+   (e.g. --sc-band: oklch(0.95 0.03 250); for a soft blue band). */
+
+[data-stage-carousel] {
+  --sc-band: var(--muted);                    /* tinted section band */
+  --sc-card: var(--card);                     /* card, pill and pointer */
+  --sc-heading: var(--foreground);            /* big section heading */
+  --sc-text: var(--card-foreground);          /* card heading, selected title */
+  --sc-muted: var(--muted-foreground);        /* body copy, unselected titles */
+  --sc-subtle: var(--muted-foreground);       /* optional note line */
+  --sc-placeholder: var(--muted);             /* empty picture box */
+  --sc-ring: var(--ring);                     /* keyboard focus ring */
+  --sc-heading-font: var(--font-heading);     /* heading font (Geist here) */
+}
