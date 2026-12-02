@@ -4,8 +4,8 @@ import { cardSliderHeading, cardSliderStages } from './data/stages'
 
 // Experiment: Card slider
 // A row of title tabs with ONE card underneath whose contents change per tab.
-// The white pill slides to the picked title and the card contents slide the
-// same way, without the card ever changing height.
+// Scrolling the page steps the card sideways from stage to stage (GSAP
+// ScrollTrigger), each stage a fixed anchor, and the white pill follows.
 export default function CardSliderExperiment() {
   return (
     // TWEAK: py-16 is the space above and below the section.
@@ -14,33 +14,40 @@ export default function CardSliderExperiment() {
 
       <InfoExplainer title="How the card slider is built">
         <p>
-          <strong>The idea:</strong> a "stage carousel". Click a title (or the arrows, or use the arrow keys)
-          and the white pill slides to it while the card below swaps its contents. Based on the
-          stage-carousel kit from the zSpace.com POC.
+          <strong>The idea:</strong> a "stage carousel" driven by scrolling. When the section reaches the
+          screen it stays put, and scrolling down moves the card sideways through the stages. Each stage is a
+          fixed anchor (about a third of a screen of scrolling apart): the card never rests halfway, it slides a whole stage
+          at a time. Then the page carries on. Clicking a title, the arrows or using the arrow
+          keys scrolls the page to that stage. Based on the stage-carousel kit from the zSpace.com POC.
         </p>
         <p>
-          <strong>Built with:</strong> ui-sdk's <code>Tabs</code> (<code>@ui-sdk/react/tabs</code>), which is
-          unstyled: it handles keyboard, screen-reader wiring and measuring, and Tailwind v4 does all the
-          looks. The slides are plain CSS transitions (no GSAP needed). Chevrons are lucide icons.
+          <strong>Built with:</strong> GSAP's <code>ScrollTrigger</code> plugin turns vertical scroll into the
+          horizontal slide. ui-sdk's <code>Tabs</code> (<code>@ui-sdk/react/tabs</code>) handles the titles:
+          keyboard, screen-reader wiring and measuring for the pill. A plain GSAP tween does each stage-to-stage
+          slide. Tailwind v4 does all the looks, and the
+          chevrons are lucide icons.
         </p>
         <p>
-          <strong>Key steps:</strong> an invisible copy of every stage sits in the card, so the card is always
-          as tall as the tallest stage. The real panel sits on top in the same grid cell. ui-sdk writes the
-          selected title's position into <code>--active-tab-*</code> CSS variables (the pill reads them) and
-          says which way it moved with <code>data-activation-direction</code>. The arriving panel starts off
-          to that side (<code>data-starting-style</code>) and the leaving one slides off the other side
-          (<code>data-ending-style</code>), so the card contents travel the same way as the pill. The card's{' '}
-          <code>overflow-hidden</code> clips them at its edge.
+          <strong>Key steps:</strong> every stage sits side by side in one row (the "track") inside the card,
+          which has <code>overflow-hidden</code> so only one shows. ScrollTrigger <code>pin</code>s the section
+          and reports scroll progress (0 → 1). That's rounded to the nearest stage number; only when the number
+          changes does a GSAP tween slide the track a whole card width (<code>xPercent: -100 × stage</code>).{' '}
+          <code>snap</code> then settles the page scroll onto that stage's anchor. The stage number also picks the
+          tab, and ui-sdk moves the pill there using the <code>--active-tab-*</code> CSS variables. ui-sdk normally removes
+          unselected panels, so the tabs use <code>hiddenUntilFound</code> to keep them all in the page (and the
+          browser's Find can jump to any stage).
         </p>
         <p>
           <strong>On phones:</strong> the arrows hide and the title row scrolls sideways; ui-sdk scrolls the
           selected title into view.
         </p>
         <p>
-          <strong>Values to tweak:</strong> the timing constants at the top of{' '}
-          <code>components/stage-carousel.tsx</code> (slide speed, easing and distance),
-          the colours in <code>components/stage-carousel.css</code> (mapped to the project's theme tokens),
-          and the heading and stages in <code>data/stages.ts</code>.
+          <strong>Values to tweak:</strong> at the top of <code>components/stage-carousel.tsx</code>:{' '}
+          <code>scrollScreensPerStage</code> (how much scrolling per stage), <code>stageSlideDuration</code> and{' '}
+          <code>stageSlideEase</code> (the card's slide), <code>snapSettings</code> (how the scroll settles on an
+          anchor) and the pill's slide speed. The colours
+          are in <code>components/stage-carousel.css</code>, and the heading and stages in{' '}
+          <code>data/stages.ts</code>.
         </p>
       </InfoExplainer>
     </main>

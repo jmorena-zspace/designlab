@@ -2,61 +2,74 @@
    title tabs and ONE card whose contents change per stage.
 
    Started from the "stage-carousel-kit" (built for the zSpace.com POC), now
-   built on ui-sdk's Tabs (@ui-sdk/react/tabs). ui-sdk handles the behaviour:
-   arrow keys between titles, the tab/tabpanel wiring for screen readers,
-   measuring the selected title for the sliding pill, scrolling the selected
-   title into view on phones, and keeping the leaving panel around while it
-   fades out. We only add the styles (ui-sdk ships unstyled).
+   built on ui-sdk's Tabs (@ui-sdk/react/tabs) + GSAP's ScrollTrigger.
+   ui-sdk handles the tab behaviour: arrow keys between titles, the
+   tab/tabpanel wiring for screen readers, measuring the selected title for
+   the sliding pill and scrolling it into view on phones. GSAP turns the
+   page's VERTICAL scroll into the card's HORIZONTAL slide.
 
-   Behaviour worth keeping if you edit it (each one fixed a real problem):
-   - The card never changes height. An invisible copy of EVERY stage sits in
-     the card (the "sizers"), so the card is always as tall as the tallest one.
-     The real panels sit on top of them in the same grid cell.
-   - The contents SLIDE the same way the pill moves: pick a title to the right
-     and the new stage comes in from the right while the old one leaves to the
-     left. The card clips them (overflow-hidden), so they never overlap.
-   - The white pill + pointer is one element (TabsIndicator) that slides.
-   - The chevrons are a second way through and wrap around at both ends.
-   - No autoplay: a carousel that moves on its own needs a pause control
-     (WCAG 2.2.2). */
+   How the scroll works:
+   - When the section reaches the screen it's "pinned" (it stays put) while
+     you keep scrolling. Every third of a screen of scrolling is one stage's
+     "anchor".
+     Then it un-pins and the page carries on.
+   - The card never rests between stages: once your scroll crosses halfway to
+     the next anchor, the card slides a whole stage over by itself, and the
+     page scroll snaps onto that anchor.
+   - The pill follows whichever stage is in view.
+   - Clicking a title, a chevron or using the arrow keys scrolls the page to
+     that stage's spot, so the scroll and the tabs never disagree.
 
-import { useState, type ReactNode } from 'react'
+   Behaviour worth keeping if you edit it:
+   - All stages sit side by side in ONE row (the "track"), so the card is
+     always as tall as the tallest stage and never changes height.
+   - The chevrons wrap around at both ends.
+   - No autoplay: nothing moves unless you scroll or click. */
+
+import { useRef, useState, type ReactNode } from 'react'
+import gsap from 'gsap'
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { useGSAP } from '@gsap/react'
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from '@ui-sdk/react/tabs'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from 'cn'
 import './stage-carousel.css'
 
-// TWEAK: how long the card contents take to slide (duration-750 = 750ms) and
-// the easing curve. ease-in-out starts gently, speeds up in the middle and
-// settles gently. Try ease-out for a snappier start, or a longer duration
-// (duration-1000) for an even calmer slide.
-const stageSlideTimingClasses = 'duration-750 ease-in-out'
+// ScrollTrigger is a GSAP plugin: it has to be registered once before use.
+gsap.registerPlugin(ScrollTrigger, useGSAP)
 
-// The slide itself. ui-sdk tells us which way the pill moved with
-// data-activation-direction ("right" when you pick a title further along,
-// "left" when you go back), and marks the panels:
-//   data-starting-style = the ARRIVING panel's first frame → start it off to that side
-//   data-ending-style   = the LEAVING panel → send it off the opposite side
-// So the contents always travel the same way as the pill.
-// TWEAK: [110%] = slide a bit more than the stage's own width, so it fully
-// clears the card's padding and no sliver shows at the edge. Try [25%] (in all
-// four lines) for a shorter nudge, ideally with opacity-0 added too.
-const stageSlideClasses = cn(
-  'data-starting-style:data-[activation-direction=right]:translate-x-[110%]',
-  'data-starting-style:data-[activation-direction=left]:-translate-x-[110%]',
-  'data-ending-style:data-[activation-direction=right]:-translate-x-[110%]',
-  'data-ending-style:data-[activation-direction=left]:translate-x-[110%]',
-)
-// The white pill slides between titles with the SAME timing as the card
-// contents, so both arrive together. Change stageSlideTimingClasses above to
-// adjust both at once.
-const pillSlideClasses = cn('transition-[left,width]', stageSlideTimingClasses)
+// TWEAK: scrollScreensPerStage — how much scrolling moves the card on by one
+// stage, in screen heights. 0.35 = about a third of a screen of scrolling per
+// stage (a couple of mouse-wheel clicks). Lower (0.2) = even less scrolling,
+// higher (1) = a full screen per stage.
+const scrollScreensPerStage = 0.35
 
-// The stage layout inside the card: 40% copy / 60% picture from lg screens,
-// stacked below that. Shared by the invisible sizers and the real panels so
-// both are exactly the same size. col-start-1 row-start-1 = all in ONE cell.
+// TWEAK: how the card slides from one stage to the next. stageSlideDuration
+// is in seconds (try 0.5 for snappier, 1 for calmer). The ease is a GSAP
+// curve: power2.inOut starts and ends gently; try 'power3.inOut' for a
+// stronger ease or 'power2.out' for a quick start.
+const stageSlideDuration = 0.75
+const stageSlideEase = 'power2.inOut'
+
+// TWEAK: how the page scroll settles onto an anchor when you stop scrolling
+// between two. delay = how long to wait after you stop (seconds), duration =
+// how long the settle may take. directional: true settles in the direction
+// you were scrolling, so a small nudge down still moves you to the next stage.
+const snapSettings = {
+  duration: { min: 0.2, max: 0.6 },
+  delay: 0.05,
+  ease: 'power1.inOut',
+  directional: true,
+}
+
+// TWEAK: how the white pill slides between titles (duration-750 = 750ms).
+const pillSlideClasses = 'transition-[left,width] duration-750 ease-in-out'
+
+// The stage layout: 40% copy / 60% picture from lg screens, stacked below
+// that. The padding lives on each stage (not on the card) so the stages fill
+// the card edge to edge and slide out cleanly without peeking into a margin.
 const stageLayoutClasses =
-  'col-start-1 row-start-1 grid items-center gap-8 lg:grid-cols-[40fr_60fr] lg:gap-10 xl:gap-12'
+  'grid w-full shrink-0 items-center gap-8 p-6 md:p-10 lg:grid-cols-[40fr_60fr] lg:gap-10 lg:p-4 lg:pl-10 xl:gap-12'
 
 export interface Stage {
   /** Shown on the tab AND as the card's heading. Keep it short (1–2 words). */
@@ -80,19 +93,85 @@ export interface StageCarouselProps {
 
 export function StageCarousel({ heading, subheading, stages, label = 'Stages', className }: StageCarouselProps) {
   // Which stage is showing. ui-sdk tab values are strings, so we use the
-  // stage's position as text: "0", "1", "2"…
+  // stage's position as text: "0", "1", "2"… The SCROLL decides this value;
+  // clicks just scroll the page and let the scroll update it.
   const [activeValue, setActiveValue] = useState('0')
+
+  const sectionRef = useRef<HTMLElement>(null) // the part that gets pinned
+  const trackRef = useRef<HTMLDivElement>(null) // the row of stages that slides
+  const scrollTriggerRef = useRef<ScrollTrigger | null>(null)
+
+  const lastIndex = stages.length - 1
+
+  // ---------- Scroll → stage anchors (GSAP ScrollTrigger) ----------
+  // ScrollTrigger pins the section and reports how far through it you've
+  // scrolled (progress 0 → 1). We round that to the NEAREST stage, and only
+  // when that number changes do we slide the track, a whole stage at a time.
+  // So the card is always sitting on an anchor, never halfway. useGSAP undoes
+  // it all (pin, tweens) on unmount.
+  useGSAP(
+    () => {
+      if (lastIndex < 1) return // one stage: nothing to slide
+
+      let shownIndex = 0 // the stage the track is on (or heading to)
+
+      const trigger = ScrollTrigger.create({
+        trigger: sectionRef.current,
+        pin: true, // hold the section still while you scroll through the stages
+        // Pin when the section's middle meets the screen's middle. If the
+        // section is taller than the screen, pin at its top instead so
+        // nothing gets cut off.
+        start: () =>
+          sectionRef.current && sectionRef.current.offsetHeight > window.innerHeight
+            ? 'top top'
+            : 'center center',
+        end: () => `+=${window.innerHeight * scrollScreensPerStage * lastIndex}`,
+        // Snap the PAGE scroll onto the anchors too, so the scrollbar and the
+        // card agree once you stop.
+        snap: { snapTo: 1 / lastIndex, ...snapSettings },
+        invalidateOnRefresh: true, // re-measure when the window resizes
+        onUpdate: (self) => {
+          const nearestIndex = Math.round(self.progress * lastIndex)
+          if (nearestIndex === shownIndex) return // still on the same anchor
+          shownIndex = nearestIndex
+          setActiveValue(String(nearestIndex)) // moves the pill
+          // Slide the whole track to that stage. xPercent -100 = one card
+          // width left. overwrite stops a half-finished slide if you scroll on.
+          gsap.to(trackRef.current, {
+            xPercent: -100 * nearestIndex,
+            duration: stageSlideDuration,
+            ease: stageSlideEase,
+            overwrite: true,
+          })
+        },
+      })
+      scrollTriggerRef.current = trigger
+    },
+    { dependencies: [lastIndex], scope: sectionRef },
+  )
+
+  // Scroll the page to the spot where a given stage is centred in the card.
+  // The ScrollTrigger above then slides the card and moves the pill.
+  function scrollToStage(index: number) {
+    const trigger = scrollTriggerRef.current
+    if (!trigger) {
+      setActiveValue(String(index)) // no scrolling set up (single stage)
+      return
+    }
+    const stageScrollTop = trigger.start + (trigger.end - trigger.start) * (index / lastIndex)
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    window.scrollTo({ top: stageScrollTop, behavior: prefersReducedMotion ? 'auto' : 'smooth' })
+  }
 
   // The chevrons move one step forward/back and wrap around at both ends.
   function step(direction: number) {
-    const nextIndex = (Number(activeValue) + direction + stages.length) % stages.length
-    setActiveValue(String(nextIndex))
+    scrollToStage((Number(activeValue) + direction + stages.length) % stages.length)
   }
 
   if (!stages.length) return null
 
   return (
-    <section data-stage-carousel className={className}>
+    <section ref={sectionRef} data-stage-carousel className={className}>
       {/* The band. Inset from the page edge with big rounded corners. */}
       <div className="mx-2 rounded-[40px] bg-(--sc-band) px-4 py-16 md:mx-4 md:px-10 md:py-28">
         <div className="mx-auto flex max-w-[70rem] flex-col gap-10 md:gap-16">
@@ -107,8 +186,17 @@ export function StageCarousel({ heading, subheading, stages, label = 'Stages', c
             </div>
           )}
 
-          {/* Controlled tabs: we own `activeValue` so the chevrons can change it too. */}
-          <Tabs value={activeValue} onValueChange={(nextValue) => nextValue && setActiveValue(nextValue)}>
+          {/* Controlled tabs: picking a title doesn't switch it directly, it
+              scrolls the page to that stage (see scrollToStage).
+              hiddenUntilFound keeps every panel in the page (ui-sdk normally
+              removes the unselected ones), because they all need to sit in the
+              sliding strip. Bonus: the browser's Find (Cmd+F) can match text in
+              any stage and jump to it. */}
+          <Tabs
+            value={activeValue}
+            onValueChange={(nextValue) => nextValue && scrollToStage(Number(nextValue))}
+            hiddenUntilFound
+          >
             <div className="flex items-center justify-center gap-2 md:gap-3">
               <ArrowButton direction="prev" onClick={() => step(-1)} />
 
@@ -156,34 +244,27 @@ export function StageCarousel({ heading, subheading, stages, label = 'Stages', c
               <ArrowButton direction="next" onClick={() => step(1)} />
             </div>
 
-            {/* The card. Everything inside sits in the same grid cell.
-                overflow-hidden clips the stages at the card's edge as they slide. */}
-            <div className="mt-1 grid overflow-hidden rounded-2xl bg-(--sc-card) p-6 md:mt-2 md:rounded-[60px] md:p-10 lg:p-4 lg:pl-10">
-              {/* Sizers: an invisible copy of every stage. They're never seen or
-                  read out; they just hold the card open to the tallest stage. */}
-              {stages.map((stage, index) => (
-                <div key={`sizer-${stage.title}-${index}`} aria-hidden inert className={cn(stageLayoutClasses, 'invisible')}>
-                  <StageContent stage={stage} />
-                </div>
-              ))}
-
-              {/* The real panels. ui-sdk only keeps the selected one in the page,
-                  plus the leaving one until its slide-out finishes. Both move at
-                  the same time, side by side, like a strip of cards. */}
-              {stages.map((stage, index) => (
-                <TabsPanel
-                  key={`${stage.title}-${index}`}
-                  value={String(index)}
-                  className={cn(
-                    stageLayoutClasses,
-                    'transition-transform motion-reduce:transition-none',
-                    stageSlideTimingClasses,
-                    stageSlideClasses,
-                  )}
-                >
-                  <StageContent stage={stage} />
-                </TabsPanel>
-              ))}
+            {/* The card: a window onto the track. overflow-hidden hides the
+                stages that are off to the side. */}
+            <div className="mt-1 overflow-hidden rounded-2xl bg-(--sc-card) md:mt-2 md:rounded-[60px]">
+              {/* The track: every stage in one row, each one card wide. GSAP
+                  slides this whole row left as you scroll. Flex rows stretch
+                  to their tallest item, so the card height never changes. */}
+              <div ref={trackRef} className="flex will-change-transform">
+                {stages.map((stage, index) => (
+                  <TabsPanel
+                    key={`${stage.title}-${index}`}
+                    value={String(index)}
+                    /* ui-sdk marks unselected panels hidden="until-found", which
+                       the browser draws as blank. [content-visibility:visible]
+                       undoes that so the neighbouring stages show while they
+                       slide past. */
+                    className={cn(stageLayoutClasses, '[content-visibility:visible]')}
+                  >
+                    <StageContent stage={stage} />
+                  </TabsPanel>
+                ))}
+              </div>
             </div>
           </Tabs>
         </div>
